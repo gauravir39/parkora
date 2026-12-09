@@ -15,7 +15,7 @@ export default function ParticleIntro({ onComplete, forcePlay = false }) {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const hasPlayedThisSession = sessionStorage.getItem('parkora_intro_played');
 
-    if ((hasPlayedThisSession && !forcePlay) || prefersReducedMotion || (window.location.pathname !== '/' && !forcePlay)) {
+    if (!forcePlay && (hasPlayedThisSession || prefersReducedMotion || window.location.pathname !== '/')) {
       setSkipped(true);
       if (onComplete) onComplete();
       return;
@@ -54,7 +54,7 @@ export default function ParticleIntro({ onComplete, forcePlay = false }) {
           targets.push({
             x: centerX + x * scale,
             y: centerY + y * scale,
-            color: Math.random() > 0.4 ? '#FFFFFF' : '#FF5915'
+            color: Math.random() > 0.4 ? '#FFFFFF' : '#FACC15'
           });
         }
       }
@@ -89,7 +89,7 @@ export default function ParticleIntro({ onComplete, forcePlay = false }) {
           targets.push({
             x: centerX + px * scale,
             y: centerY + py * scale,
-            color: Math.random() > 0.3 ? '#5550E9' : '#FFFFFF'
+            color: Math.random() > 0.3 ? '#FACC15' : '#FFFFFF'
           });
         }
       }
@@ -179,12 +179,12 @@ export default function ParticleIntro({ onComplete, forcePlay = false }) {
       tick += 0.02;
       ctx.clearRect(0, 0, width, height);
 
-      // Atmospheric background in brand palette
+      // Atmospheric background in Obsidian + Warm Gold
       const grad = ctx.createRadialGradient(width / 2, height / 2 - 40, 20, width / 2, height / 2, Math.max(width, height) * 0.7);
-      grad.addColorStop(0, '#272A32');
-      grad.addColorStop(0.35, '#15171C');
-      grad.addColorStop(0.75, '#0E1013');
-      grad.addColorStop(1, '#080808');
+      grad.addColorStop(0, '#1C1917');
+      grad.addColorStop(0.35, '#141416');
+      grad.addColorStop(0.75, '#09090B');
+      grad.addColorStop(1, '#070708');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
 
@@ -221,9 +221,9 @@ export default function ParticleIntro({ onComplete, forcePlay = false }) {
         } else {
           ctx.fillStyle = p.baseColor === '#FFFFFF'
             ? `rgba(255, 255, 255, ${p.alpha * pVal * 0.9 + 0.1})`
-            : `rgba(85, 80, 233, ${p.alpha * pVal * 0.95 + 0.1})`;
-          ctx.shadowColor = '#5550E9';
-          ctx.shadowBlur = 4;
+            : `rgba(250, 204, 21, ${p.alpha * pVal * 0.95 + 0.1})`;
+          ctx.shadowColor = '#FACC15';
+          ctx.shadowBlur = 5;
         }
 
         ctx.fill();
@@ -270,7 +270,7 @@ export default function ParticleIntro({ onComplete, forcePlay = false }) {
     <div
       ref={containerRef}
       onClick={handleSkip}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-[#080808] via-[#272A32] to-[#080808] select-none overflow-hidden cursor-pointer"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-[#070708] via-[#111113] to-[#070708] select-none overflow-hidden cursor-pointer"
       title="Click anywhere to skip intro"
     >
       {/* Background Canvas for Particle Monogram */}
@@ -278,37 +278,35 @@ export default function ParticleIntro({ onComplete, forcePlay = false }) {
 
       {/* Typography Overlay Positioned below Monogram */}
       <div className="relative z-10 flex flex-col items-center text-center mt-36 pointer-events-none px-4">
-        {/* PARKORA Wordmark - Main Heading: Space Grotesk */}
         <h1
           ref={wordmarkRef}
-          className="font-heading text-4xl sm:text-5xl md:text-6xl font-extrabold text-white tracking-[0.2em] uppercase opacity-0 translate-y-4 transition-all duration-300 drop-shadow-[0_4px_24px_rgba(85,80,233,0.4)]"
+          className="font-heading text-4xl sm:text-5xl md:text-6xl font-extrabold text-white tracking-[0.2em] uppercase opacity-0 translate-y-4 transition-all duration-300 drop-shadow-[0_4px_24px_rgba(250,204,21,0.35)]"
           style={{ letterSpacing: '0.15em' }}
         >
           PARKORA
         </h1>
 
-        {/* Tagline - Navigation and Buttons: Inter */}
         <p
           ref={taglineRef}
-          className="mt-3 font-nav text-xs sm:text-sm md:text-base font-bold text-[#D5DCE2] uppercase tracking-[0.35em] opacity-0 translate-y-3"
+          className="mt-3 font-nav text-xs sm:text-sm md:text-base font-bold text-[#A8A29E] uppercase tracking-[0.35em] opacity-0 translate-y-3"
         >
           Park smarter. Live freely.
         </p>
       </div>
 
-      {/* Skip Button - Navigation and Buttons: Inter */}
+      {/* Skip Button */}
       <button
         onClick={handleSkip}
-        className="absolute top-6 right-6 z-20 flex items-center space-x-2 px-4 py-2 rounded-full border border-[#D5DCE2]/40 bg-white/10 hover:bg-white hover:text-[#080808] text-xs font-nav font-semibold tracking-wider text-white transition-all shadow-md backdrop-blur-md"
+        className="absolute top-6 right-6 z-20 flex items-center space-x-2 px-4 py-2 rounded-full border border-[#FACC15]/40 bg-white/10 hover:bg-[#FACC15] hover:text-[#111113] text-xs font-nav font-semibold tracking-wider text-white transition-all shadow-md backdrop-blur-md"
       >
         <span>SKIP INTRO</span>
         <ArrowRight className="w-3.5 h-3.5" />
       </button>
 
-      {/* Visual audio/lighting cue */}
-      <div className="absolute bottom-6 left-6 flex items-center space-x-2 text-[11px] text-[#D5DCE2]/80 tracking-wider font-mono">
-        <span className="w-1.5 h-1.5 rounded-full bg-[#FF5915] animate-ping" />
-        <span>PARKORA CINEMATIC EXPERIENCE</span>
+      {/* Bottom cue */}
+      <div className="absolute bottom-6 left-6 flex items-center space-x-2 text-[11px] text-[#A8A29E] tracking-wider font-mono">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#FACC15] animate-ping" />
+        <span>PARKORA</span>
       </div>
     </div>
   );

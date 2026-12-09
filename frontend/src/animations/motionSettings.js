@@ -4,18 +4,18 @@
  */
 
 export const MOTION = {
-  // Brand Color Palette
+  // Brand Color Palette (Warm Champagne Gold & Obsidian)
   colors: {
-    coolgrey: '#D5DCE2',
-    lavendergrey: '#C3C5DE',
-    black: '#080808',
-    orange: '#FF5915',
-    indigopurple: '#5550E9',
-    charcoal: '#272A32',
-    yellow: '#FFD044',
+    coolgrey: '#E7E5E0',
+    lavendergrey: '#D6D3CD',
+    black: '#111113',
+    gold: '#F59E0B',
+    goldBright: '#FACC15',
+    charcoal: '#57534E',
+    amberDark: '#B45309',
     white: '#FFFFFF',
-    glow: 'rgba(85, 80, 233, 0.35)',
-    glowCyan: 'rgba(255, 89, 21, 0.25)'
+    glow: 'rgba(245, 158, 11, 0.30)',
+    glowSubtle: 'rgba(17, 17, 19, 0.14)'
   },
 
   // Intro Animation Timing (seconds)

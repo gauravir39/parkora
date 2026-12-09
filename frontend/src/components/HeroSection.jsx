@@ -1,15 +1,30 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Play, Pause, RotateCcw } from 'lucide-react';
 import gsap from 'gsap';
+import { useTheme } from '../context/ThemeContext';
 
-const SPACE_CHARS = 'the space.'.split('');
-const INITIAL_CHAR_STYLE = { opacity: 0 };
 let hasPlayedSpaceReveal = false;
+let hasPlayedHeroVideoThisLoad = false;
 
 export default function HeroSection() {
+  const { isDark } = useTheme();
+  const sectionRef = useRef(null);
   const videoRef = useRef(null);
   const spaceLineRef = useRef(null);
+  const contentRef = useRef(null);
+
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [hasEnded, setHasEnded] = useState(false);
+  const [isReady, setIsReady] = useState(false);
+
+  const isInViewRef = useRef(true);
+  const hasEndedRef = useRef(false);
+  const userPausedRef = useRef(false);
+  const introDoneRef = useRef(
+    typeof window !== 'undefined' && Boolean(sessionStorage.getItem('parkora_intro_played'))
+  );
+
   const [shouldAnimateSpace, setShouldAnimateSpace] = useState(
     () =>
       typeof window !== 'undefined' &&
@@ -17,61 +32,157 @@ export default function HeroSection() {
       !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
-  // Run video only once when user opens website for 1st time (1 loop)
+  const attemptPlay = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!introDoneRef.current || !isInViewRef.current || hasEndedRef.current || userPausedRef.current) {
+      return;
+    }
+    const playPromise = video.play();
+    if (playPromise !== undefined) {
+      playPromise
+        .then(() => {
+          setIsPlaying(true);
+        })
+        .catch(() => {
+          setIsPlaying(false);
+        });
+    }
+  }, []);
+
+  // Coordinate video readiness, intro completion, and viewport visibility
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
-    const hasPlayed = sessionStorage.getItem('parkora_hero_car_played');
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    if (hasPlayed) {
-      // If already played once in this session, keep car in final parked position
-      const setFinalFrame = () => {
-        if (video.duration && !isNaN(video.duration)) {
-          video.currentTime = Math.max(0, video.duration - 0.05);
-        }
-        video.pause();
-      };
+    const parkOnFinalFrame = () => {
+      if (video.duration && !Number.isNaN(video.duration)) {
+        video.currentTime = Math.max(0, video.duration - 0.08);
+      }
+      video.pause();
+      hasEndedRef.current = true;
+      setHasEnded(true);
+      setIsPlaying(false);
+      setIsReady(true);
+    };
 
+    if (prefersReducedMotion || hasPlayedHeroVideoThisLoad) {
       if (video.readyState >= 1) {
-        setFinalFrame();
+        parkOnFinalFrame();
       } else {
-        video.addEventListener('loadedmetadata', setFinalFrame, { once: true });
+        video.addEventListener('loadedmetadata', parkOnFinalFrame, { once: true });
       }
     } else {
-      // 1st time visit: play through once
-      video.currentTime = 0;
-      const playPromise = video.play();
-      if (playPromise !== undefined) {
-        playPromise.catch((err) => {
-          console.warn('Background video autoplay notification:', err);
-        });
+      const handleCanPlay = () => {
+        setIsReady(true);
+        attemptPlay();
+      };
+
+      if (video.readyState >= 3) {
+        handleCanPlay();
+      } else {
+        video.addEventListener('canplaythrough', handleCanPlay, { once: true });
+        video.addEventListener('loadeddata', handleCanPlay, { once: true });
       }
     }
-  }, []);
+
+    // Poll briefly until ParticleIntro marks completion so video starts right as hero appears
+    let introPoll = null;
+    if (!introDoneRef.current) {
+      introPoll = window.setInterval(() => {
+        if (sessionStorage.getItem('parkora_intro_played')) {
+          introDoneRef.current = true;
+          window.clearInterval(introPoll);
+          if (!hasEndedRef.current) {
+            attemptPlay();
+          }
+        }
+      }, 120);
+    }
+
+    // Pause video decoding when scrolled out of Hero viewport to prevent scroll lag
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        isInViewRef.current = entry.isIntersecting;
+        if (!entry.isIntersecting) {
+          if (!video.paused) {
+            video.pause();
+            setIsPlaying(false);
+          }
+        } else if (!hasEndedRef.current && !userPausedRef.current) {
+          attemptPlay();
+        }
+      },
+      { threshold: 0.25 }
+    );
+
+    if (sectionRef.current) {
+      observer.observe(sectionRef.current);
+    }
+
+    return () => {
+      if (introPoll) window.clearInterval(introPoll);
+      observer.disconnect();
+    };
+  }, [attemptPlay]);
 
   const handleVideoEnded = () => {
-    sessionStorage.setItem('parkora_hero_car_played', 'true');
-    if (videoRef.current) {
-      videoRef.current.pause();
+    const video = videoRef.current;
+    if (video) {
+      video.pause();
+    }
+    hasPlayedHeroVideoThisLoad = true;
+    hasEndedRef.current = true;
+    setHasEnded(true);
+    setIsPlaying(false);
+  };
+
+  const handlePlaybackToggle = () => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (hasEndedRef.current) {
+      // Replay smoothly from the beginning
+      hasEndedRef.current = false;
+      userPausedRef.current = false;
+      setHasEnded(false);
+      video.currentTime = 0;
+      const p = video.play();
+      if (p !== undefined) {
+        p.then(() => setIsPlaying(true)).catch(() => {});
+      }
+      return;
+    }
+
+    if (video.paused) {
+      userPausedRef.current = false;
+      const p = video.play();
+      if (p !== undefined) {
+        p.then(() => setIsPlaying(true)).catch(() => {});
+      }
+    } else {
+      userPausedRef.current = true;
+      video.pause();
+      setIsPlaying(false);
     }
   };
 
-  // Reveal "the space." slowly one character at a time, once, then stay still
+  // Smooth word/phrase reveal on "the space." without splitting characters (preserves crisp kerning)
   useEffect(() => {
     if (!shouldAnimateSpace) return;
-    const container = spaceLineRef.current;
-    if (!container) return;
-
-    const chars = container.querySelectorAll('.hero-space-char');
-    if (!chars.length) return;
+    const el = spaceLineRef.current;
+    if (!el) return;
 
     let pollId = null;
     let ctx = null;
     let started = false;
     let completed = false;
 
-    const cleanupListeners = () => {
+    const cleanup = () => {
       if (pollId !== null) {
         window.clearInterval(pollId);
         pollId = null;
@@ -82,19 +193,19 @@ export default function HeroSection() {
     const runAnimation = () => {
       if (started) return;
       started = true;
-      cleanupListeners();
+      cleanup();
 
       ctx = gsap.context(() => {
         gsap.fromTo(
-          chars,
-          { opacity: 0 },
+          el,
+          { opacity: 0, y: 14 },
           {
             opacity: 1,
-            duration: 0.32,
-            delay: 0.3,
-            stagger: 0.24,
-            ease: 'power2.out',
-            clearProps: 'opacity',
+            y: 0,
+            duration: 0.75,
+            delay: 0.2,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
             onComplete: () => {
               completed = true;
               hasPlayedSpaceReveal = true;
@@ -102,7 +213,7 @@ export default function HeroSection() {
             },
           }
         );
-      }, container);
+      }, el);
     };
 
     function tryStart() {
@@ -115,111 +226,172 @@ export default function HeroSection() {
     tryStart();
     if (!started) {
       document.addEventListener('visibilitychange', tryStart);
-      pollId = window.setInterval(tryStart, 100);
+      pollId = window.setInterval(tryStart, 120);
     }
 
     return () => {
-      cleanupListeners();
+      cleanup();
       if (ctx && !completed) ctx.revert();
+    };
+  }, [shouldAnimateSpace]);
+
+  // RAF-throttled subtle hero parallax (only while Hero is visible)
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    let rafId = null;
+    const updateParallax = () => {
+      rafId = null;
+      if (!contentRef.current) return;
+      const y = window.scrollY;
+      if (y > window.innerHeight) return;
+      const clamped = Math.min(y, 480);
+      contentRef.current.style.transform = `translate3d(0, ${clamped * 0.12}px, 0)`;
+      contentRef.current.style.opacity = `${Math.max(0.25, 1 - clamped / 560)}`;
+    };
+
+    const handleScroll = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(updateParallax);
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, []);
 
   return (
-    <section className="relative w-full min-h-screen flex items-center justify-between overflow-hidden bg-transparent">
-      {/* 
-        CINEMATIC HERO BACKGROUND MEDIA
-        Uses the approved reference video:
-        - Autoplays once on 1st website visit (1 loop) without repeating
-        - Color of car made highly visible with full opacity, crisp contrast and vivid saturation
-        - Left backdrop ensures stationary text readability while keeping car unobstructed
-      */}
-      <div className="absolute inset-0 z-0 overflow-hidden bg-transparent">
-        <video
-          ref={videoRef}
-          autoPlay
-          muted
-          playsInline
-          onEnded={handleVideoEnded}
-          poster="/hero-garage-clean.png"
-          style={{
-            filter: 'contrast(1.15) brightness(1.02) saturate(1.15)'
-          }}
-          className="w-full h-full object-cover object-right pointer-events-none opacity-100"
-        >
-          <source src="/Parkora_Cinematic.mp4" type="video/mp4" />
-          <source src="/Parkora_Cinematic.webm" type="video/webm" />
-          {/* Static fallback */}
-          <img
-            src="/hero-garage-clean.png"
-            alt="Parkora Underground Garage B2"
+    <section
+      ref={sectionRef}
+      className={`relative w-full h-screen min-h-[700px] overflow-hidden transition-colors duration-300 ${
+        isDark
+          ? 'flex items-center bg-[#09090B]'
+          : 'flex flex-col bg-[#FAF9F5] pt-20 pb-5 px-4 sm:px-6 lg:px-8'
+      }`}
+    >
+      {/* Inner Cinema Stage: full-bleed in Dark Mode, cleanly framed architectural stage in Light Mode */}
+      <div
+        className={`relative w-full flex items-center overflow-hidden bg-[#09090B] ${
+          isDark
+            ? 'h-full'
+            : 'flex-1 max-w-[1440px] mx-auto rounded-[2rem] border border-[#E7E5E0] shadow-[0_24px_64px_rgba(17,17,19,0.14)]'
+        }`}
+      >
+        {/* Hardware-accelerated garage video (zero runtime CSS filter lag, zero yellow haze) */}
+        <div className="absolute inset-0 z-0 overflow-hidden bg-[#09090B]">
+          <video
+            ref={videoRef}
+            muted
+            playsInline
+            preload="auto"
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            onEnded={handleVideoEnded}
+            poster="/hero-garage-clean.png"
             style={{
-              filter: 'contrast(1.15) brightness(1.02) saturate(1.15)'
+              transform: 'translateZ(0)',
+              backfaceVisibility: 'hidden',
             }}
-            className="w-full h-full object-cover object-right"
+            className={`w-full h-full object-cover object-center lg:object-right pointer-events-none transition-opacity duration-500 ${
+              isReady ? 'opacity-100' : 'opacity-90'
+            }`}
+          >
+            <source src="/Parkora_Cinematic.mp4" type="video/mp4" />
+            <source src="/Parkora_Cinematic.webm" type="video/webm" />
+          </video>
+
+          {/* Left-only directional dark gradient: keeps headline sharp while leaving the car 100% clear */}
+          <div className="absolute inset-0 bg-gradient-to-r from-[#09090B] from-0% via-[#09090B]/80 via-38% to-transparent to-72% pointer-events-none z-[1]" />
+
+          {/* Subtle top scrim */}
+          {isDark && (
+            <div className="absolute top-0 left-0 right-0 h-32 bg-gradient-to-b from-[#09090B]/70 to-transparent pointer-events-none z-[1]" />
+          )}
+
+          {/* Bottom dark melt in Dark Mode (clean crisp frame edge in Light Mode) */}
+          <div
+            className={`absolute bottom-0 left-0 right-0 pointer-events-none z-[1] ${
+              isDark
+                ? 'h-36 bg-gradient-to-t from-[#09090B] via-[#09090B]/65 to-transparent'
+                : 'h-24 bg-gradient-to-t from-[#09090B]/65 to-transparent'
+            }`}
           />
-        </video>
+        </div>
 
-        {/* Clean left text backdrop: ensures stationary text readability while keeping the car completely unobstructed */}
-        <div className="absolute inset-y-0 left-0 w-full lg:w-[48%] bg-gradient-to-r from-white from-0% via-white via-55% via-white/80 via-75% to-transparent pointer-events-none z-[1]" />
+        {/* Spacious Left Hero Typography & CTAs */}
+        <div
+          className={`relative z-10 w-full max-w-[1380px] mx-auto px-6 sm:px-10 lg:px-14 flex flex-col justify-center ${
+            isDark ? 'pt-24 pb-16' : 'py-12'
+          }`}
+        >
+          <div ref={contentRef} className="max-w-2xl text-left will-change-transform">
+            <h1 className="font-oversized text-[3rem] sm:text-[4rem] md:text-[4.5rem] lg:text-[5rem] xl:text-[5.35rem] tracking-[-0.03em] leading-[1.08] select-none space-y-2 sm:space-y-3">
+              <span className="block font-semibold text-white/75">
+                You drive.
+              </span>
+              <span className="block font-extrabold text-white">
+                We&apos;ve got
+              </span>
+              <span
+                ref={spaceLineRef}
+                style={shouldAnimateSpace ? { opacity: 0 } : undefined}
+                className="block font-extrabold text-[#FACC15]"
+              >
+                the space.
+              </span>
+            </h1>
 
-        {/* Subtle automotive showcase spotlight */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_520px_280px_at_65%_63%,rgba(255,255,255,0.25)_0%,rgba(186,230,253,0.16)_45%,transparent_75%)] pointer-events-none z-[1]" />
+            <p className="mt-7 sm:mt-8 text-lg sm:text-xl text-zinc-300 font-sans max-w-lg font-normal leading-relaxed">
+              Private residential bays. Booked in seconds.
+            </p>
 
-        {/* Soft sky blue + white illumination bloom */}
-        <div className="absolute top-0 right-0 w-[650px] h-[400px] bg-gradient-to-br from-[#BAE6FD]/30 via-[#E0F2FE]/20 to-transparent rounded-full blur-3xl pointer-events-none z-[1]" />
+            {/* Primary CTA Buttons */}
+            <div className="mt-11 sm:mt-12 flex flex-wrap items-center gap-4 sm:gap-5 font-btn">
+              <Link
+                to="/find-parking"
+                className="btn-sweep group inline-flex items-center justify-center space-x-2.5 px-9 py-4 rounded-full bg-[#FACC15] text-[#111113] font-btn font-semibold text-base transition-all duration-300 hover:bg-[#FDE047] hover:shadow-[0_14px_36px_rgba(250,204,21,0.32)] hover:-translate-y-0.5"
+              >
+                <span>Find Parking</span>
+                <ArrowUpRight className="w-4 h-4 text-[#111113] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </Link>
 
-        {/* Seamless bottom fade into skyblue-white */}
-        <div className="absolute bottom-0 left-0 right-0 h-48 bg-gradient-to-t from-[#F0F7FD] from-10% via-[#F0F7FD]/90 via-35% via-white/50 via-70% to-transparent pointer-events-none z-[1]" />
-      </div>
-
-      {/* Main Hero Container */}
-      <div className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 pt-32 pb-20 flex flex-col justify-center min-h-[88vh]">
-        {/* Left Side Content Composition — Matching Approved Parkora Visual Exactly */}
-        <div className="max-w-2xl text-left">
-          {/* Main Headline - Oversized Heading: Syne (700-800) */}
-          <h1 className="font-oversized text-[2.5rem] sm:text-5xl md:text-[3.4rem] lg:text-[4rem] tracking-[-0.03em] leading-[1.08] select-none">
-            <span className="block font-bold text-[#272A32] mb-1.5 sm:mb-2">
-              You drive.
-            </span>
-            <span className="block font-extrabold text-[#080808]">
-              We&apos;ve got
-            </span>
-            <span
-              ref={spaceLineRef}
-              aria-label="the space."
-              className="block font-extrabold text-[#FF5915]"
-            >
-              {SPACE_CHARS.map((char, index) => (
-                <span
-                  key={index}
-                  aria-hidden="true"
-                  style={shouldAnimateSpace ? INITIAL_CHAR_STYLE : undefined}
-                  className="hero-space-char"
-                >
-                  {char}
-                </span>
-              ))}
-            </span>
-          </h1>
-
-          {/* Primary CTA Buttons - Navigation and Buttons: Inter */}
-          <div className="mt-16 flex flex-wrap items-center gap-4 sm:gap-5 font-btn">
-            <Link
-              to="/find-parking"
-              className="group inline-flex items-center justify-center space-x-2.5 px-8 py-3.5 rounded-full bg-[#080808] text-white font-btn font-semibold text-base transition-all duration-300 hover:bg-[#272A32] hover:shadow-lg hover:-translate-y-0.5"
-            >
-              <span>Find Parking</span>
-              <ArrowUpRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-            </Link>
-
-            <Link
-              to="/list-space"
-              className="inline-flex items-center justify-center space-x-2 px-8 py-3.5 rounded-full border border-[#BAE6FD]/80 bg-white/90 hover:bg-white text-[#080808] font-btn font-semibold text-base backdrop-blur-md transition-all duration-300 hover:border-[#38BDF8] hover:-translate-y-0.5 shadow-sm"
-            >
-              <span>List Your Space</span>
-            </Link>
+              <Link
+                to="/list-space"
+                className="inline-flex items-center justify-center space-x-2 px-9 py-4 rounded-full border border-white/20 bg-white/[0.07] hover:bg-white/[0.14] text-white font-btn font-semibold text-base backdrop-blur-md transition-all duration-300 hover:border-[#FACC15]/60 hover:-translate-y-0.5"
+              >
+                <span>List Your Space</span>
+              </Link>
+            </div>
           </div>
         </div>
+
+        {/* Discrete Video Playback Control (Pause / Play / Replay) */}
+        <button
+          type="button"
+          onClick={handlePlaybackToggle}
+          aria-label={hasEnded ? 'Replay hero video' : isPlaying ? 'Pause hero video' : 'Play hero video'}
+          className="absolute bottom-6 sm:bottom-8 right-6 sm:right-10 z-20 inline-flex items-center space-x-2 px-4 py-2 rounded-full bg-[#141417]/80 hover:bg-[#1C1C21] border border-white/[0.12] hover:border-[#FACC15]/50 text-xs font-nav font-medium text-zinc-300 hover:text-white backdrop-blur-md transition-all duration-200 shadow-lg"
+        >
+          {hasEnded ? (
+            <>
+              <RotateCcw className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>Replay</span>
+            </>
+          ) : isPlaying ? (
+            <>
+              <Pause className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>Pause</span>
+            </>
+          ) : (
+            <>
+              <Play className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>Play</span>
+            </>
+          )}
+        </button>
       </div>
     </section>
   );

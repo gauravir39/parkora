@@ -1,84 +1,119 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import gsap from 'gsap';
 import { ArrowRight } from 'lucide-react';
 import { RealGoldCoinIcon, RealSlidersIcon, RealVerifiedSealIcon, RealKeyFobIcon } from './RealIcons';
+import SpotlightCard from './SpotlightCard';
 
 export default function ForApartmentOwnersSection() {
+  const sectionRef = useRef(null);
+  const gridRef = useRef(null);
+
   const ownerBenefits = [
     {
       title: 'Monetise Vacant Capacity',
-      description: 'Turn your unused parking slot into an effortless passive income stream of up to ₹15,000+ / month.',
+      description: 'Earn up to ₹15,000+ monthly from idle bays.',
       icon: RealGoldCoinIcon
     },
     {
       title: 'Set Your Custom Rates',
-      description: 'Configure bespoke hourly, daily, weekly, and monthly rates aligned with your society guidelines.',
+      description: 'Hourly, daily, weekly, or monthly pricing under your rules.',
       icon: RealSlidersIcon
     },
     {
       title: 'Full Approval Authority',
-      description: 'No blind reservations. You review driver details, vehicle model, and registration before giving access.',
+      description: 'Review vehicle model and plate before granting gate access.',
       icon: RealVerifiedSealIcon
     },
     {
       title: 'Verified Drivers Only',
-      description: 'Every driver enters vehicle details, licence credentials, and acknowledges society gate rules.',
+      description: 'ID-checked drivers who agree to society entry guidelines.',
       icon: RealKeyFobIcon
     }
   ];
 
-  return (
-    <section className="py-28 bg-gradient-to-b from-white via-[#EBF5FB]/70 to-white relative overflow-hidden">
-      {/* Minimal sky blue ambient lighting */}
-      <div className="absolute top-1/4 -left-20 w-[500px] h-[500px] bg-[#BAE6FD]/25 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-10 right-10 w-[500px] h-[500px] bg-[#E0F2FE]/40 rounded-full blur-3xl pointer-events-none" />
+  useEffect(() => {
+    const container = gridRef.current;
+    if (!container) return;
+    const cards = container.querySelectorAll('.owner-benefit-card');
+    if (!cards.length) return;
 
-      <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 relative z-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      gsap.set(cards, { opacity: 1, y: 0 });
+      return;
+    }
+
+    gsap.set(cards, { opacity: 0, y: 24 });
+    let animated = false;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!animated && entries.some((entry) => entry.isIntersecting)) {
+          animated = true;
+          gsap.to(cards, {
+            opacity: 1,
+            y: 0,
+            duration: 0.55,
+            stagger: 0.12,
+            ease: 'power3.out',
+            clearProps: 'transform'
+          });
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    if (sectionRef.current) observer.observe(sectionRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <section ref={sectionRef} className="w-full min-h-screen flex items-center py-28 lg:py-32 bg-[#FAF9F5] dark:bg-[#09090B] text-[#111113] dark:text-white relative overflow-hidden transition-colors duration-300">
+      {/* Centered soft warm-gold ambient pool — zero seam at edges */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_640px_420px_at_70%_50%,rgba(245,158,11,0.08),transparent_72%)] dark:bg-[radial-gradient(ellipse_640px_420px_at_70%_50%,rgba(250,204,21,0.06),transparent_72%)]" />
+
+      <div className="max-w-[1380px] w-full mx-auto px-6 sm:px-10 lg:px-14 relative z-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
           {/* Left Column: Benefits Grid */}
-          <div className="lg:col-span-7 order-2 lg:order-1 grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div ref={gridRef} className="lg:col-span-7 order-2 lg:order-1 grid grid-cols-1 sm:grid-cols-2 gap-6">
             {ownerBenefits.map((b, idx) => {
               const Icon = b.icon;
               return (
-                <div
+                <SpotlightCard
                   key={idx}
-                  className="p-6 rounded-2xl bg-white border border-[#D0E7F9]/80 hover:border-[#0284C7]/50 hover:shadow-[0_12px_28px_rgba(8,8,8,0.06)] transition-all duration-300 group hover:-translate-y-1 shadow-[0_2px_10px_rgba(8,8,8,0.02)]"
+                  className="owner-benefit-card p-7 rounded-2xl bg-white dark:bg-[#121216] border border-[#E7E5E0] dark:border-white/[0.08] hover:border-[#F59E0B]/60 dark:hover:border-[#FACC15]/55 hover:shadow-[0_14px_34px_rgba(245,158,11,0.12)] dark:hover:shadow-[0_16px_38px_rgba(250,204,21,0.10)] group hover:-translate-y-1 shadow-[0_4px_18px_rgba(17,17,19,0.04)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.4)]"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-[#F0F7FD] border border-[#BAE6FD]/70 group-hover:bg-[#E0F2FE] group-hover:border-[#38BDF8]/60 flex items-center justify-center transition-colors mb-4 shadow-xs">
-                    <Icon className="w-7 h-7" />
+                  <div className="relative z-10 w-12 h-12 rounded-xl bg-[#FFFBEB] dark:bg-[#FACC15]/10 border border-[#FDE68A] dark:border-[#FACC15]/25 group-hover:bg-[#FEF3C7] dark:group-hover:bg-[#FACC15]/15 group-hover:border-[#F59E0B]/60 dark:group-hover:border-[#FACC15]/50 group-hover:scale-105 flex items-center justify-center transition-all duration-300 mb-5 shadow-sm">
+                    <Icon className="w-6 h-6" />
                   </div>
-                  {/* Section Headings: Manrope */}
-                  <h3 className="font-section font-bold text-lg text-[#080808]">{b.title}</h3>
-                  {/* Body: Manrope */}
-                  <p className="mt-2 text-sm text-[#272A32] leading-relaxed font-sans">{b.description}</p>
-                </div>
+                  <h3 className="relative z-10 font-section font-bold text-lg text-[#111113] dark:text-white group-hover:text-[#B45309] dark:group-hover:text-[#FACC15] transition-colors">{b.title}</h3>
+                  <p className="relative z-10 mt-2.5 text-sm text-[#57534E] dark:text-zinc-400 leading-relaxed font-sans">{b.description}</p>
+                </SpotlightCard>
               );
             })}
           </div>
 
           {/* Right Column: Heading & CTA */}
           <div className="lg:col-span-5 order-1 lg:order-2">
-            <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full border border-[#5550E9]/30 bg-[#5550E9]/10 text-[#5550E9] font-nav text-xs font-semibold tracking-wider uppercase mb-4">
+            <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full border border-[#FDE68A] dark:border-[#FACC15]/30 bg-[#FFFBEB] dark:bg-[#FACC15]/10 text-[#B45309] dark:text-[#FACC15] font-nav text-xs font-semibold tracking-wider uppercase mb-5">
               <span>FOR APARTMENT OWNERS</span>
             </div>
-            {/* Main Heading: Space Grotesk (700) */}
-            <h2 className="font-heading text-4xl sm:text-5xl font-bold text-[#080808] tracking-tight leading-tight">
+            <h2 className="font-heading text-4xl sm:text-5xl lg:text-[3.5rem] font-bold text-[#111113] dark:text-white tracking-tight leading-[1.08]">
               Make space for
               <br />
-              <span className="text-[#5550E9]">opportunity.</span>
+              <span className="text-[#D97706] dark:text-[#FACC15]">opportunity.</span>
             </h2>
-            {/* Body: Manrope */}
-            <p className="mt-6 text-base sm:text-lg text-[#272A32] font-sans leading-relaxed">
-              Have an extra parking space while at work or travelling? List your residential parking spot in minutes, approve trusted car owners, and watch earnings accrue automatically.
+            <p className="mt-6 text-base sm:text-lg text-[#57534E] dark:text-zinc-400 font-sans leading-relaxed max-w-md">
+              List your unused residential bay in minutes, approve verified drivers, and earn effortlessly.
             </p>
-            {/* Navigation and Buttons: Inter */}
-            <div className="mt-8">
+            <div className="mt-10">
               <Link
                 to="/list-space"
-                className="group inline-flex items-center space-x-3 px-8 py-3.5 rounded-full bg-[#080808] text-white font-btn font-semibold text-sm hover:bg-[#272A32] transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0"
+                className="btn-sweep group inline-flex items-center space-x-3 px-8 py-4 rounded-full bg-[#111113] dark:bg-[#FACC15] text-[#FACC15] dark:text-[#111113] font-btn font-semibold text-sm sm:text-base hover:bg-[#27272A] dark:hover:bg-[#FDE047] transition-all duration-300 shadow-md hover:shadow-[0_14px_32px_rgba(17,17,19,0.22)] dark:hover:shadow-[0_14px_32px_rgba(250,204,21,0.28)] hover:-translate-y-0.5 active:translate-y-0"
               >
                 <span>List Your Space Now</span>
-                <ArrowRight className="w-4 h-4 text-white group-hover:translate-x-1.5 transition-transform duration-300" />
+                <ArrowRight className="w-4 h-4 text-[#FACC15] dark:text-[#111113] group-hover:translate-x-1.5 transition-transform duration-300" />
               </Link>
             </div>
           </div>

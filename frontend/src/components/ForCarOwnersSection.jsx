@@ -2,8 +2,12 @@ import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ArrowRight } from 'lucide-react';
+import { RealMapPinIcon, RealClockIcon, RealEVChargerIcon, RealZeroOverlapIcon } from './RealIcons';
+import SpotlightCard from './SpotlightCard';
 
 export default function ForCarOwnersSection() {
+  const sectionRef = useRef(null);
+  const phoneVideoRef = useRef(null);
   const phoneFloatRef = useRef(null);
   const phoneRef = useRef(null);
   const phoneAreaRef = useRef(null);
@@ -11,19 +15,19 @@ export default function ForCarOwnersSection() {
   const features = [
     {
       title: 'Precision Locality Search',
-      iconSrc: '/images/precision-locality-icon.png'
+      icon: RealMapPinIcon
     },
     {
       title: 'Flexible Durations',
-      iconSrc: '/images/flexible-durations-icon.png'
+      icon: RealClockIcon
     },
     {
       title: 'EV Charging & Covered Bays',
-      iconSrc: '/images/ev-charging-icon.png'
+      icon: RealEVChargerIcon
     },
     {
       title: 'Zero Overlap Guarantee',
-      iconSrc: '/images/zero-overlap-icon.png'
+      icon: RealZeroOverlapIcon
     }
   ];
 
@@ -54,8 +58,29 @@ export default function ForCarOwnersSection() {
       });
     }
 
+    // Only decode the vertical phone video while this section is in view
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        const vid = phoneVideoRef.current;
+        if (!vid || !entry) return;
+        if (entry.isIntersecting) {
+          const p = vid.play();
+          if (p !== undefined) p.catch(() => {});
+        } else if (!vid.paused) {
+          vid.pause();
+        }
+      },
+      { threshold: 0.15 }
+    );
+
+    if (sectionRef.current) {
+      observer.observe(sectionRef.current);
+    }
+
     return () => {
       if (floatTween) floatTween.kill();
+      observer.disconnect();
     };
   }, []);
 
@@ -94,56 +119,59 @@ export default function ForCarOwnersSection() {
   };
 
   return (
-    <section className="py-28 bg-gradient-to-b from-white via-[#F0F7FD]/80 to-white relative overflow-hidden">
-      {/* Minimal sky blue ambient lighting */}
-      <div className="absolute top-1/3 -right-20 w-[500px] h-[500px] bg-[#BAE6FD]/25 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-10 left-10 w-[500px] h-[500px] bg-[#E0F2FE]/40 rounded-full blur-3xl pointer-events-none" />
+    <section
+      ref={sectionRef}
+      className="w-full min-h-screen flex items-center py-28 lg:py-32 bg-[#FAF9F5] dark:bg-[#09090B] relative overflow-hidden transition-colors duration-300"
+    >
+      {/* Centered soft ambient light pool — zero seam at top or bottom */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_600px_420px_at_30%_50%,rgba(245,158,11,0.08),transparent_72%)] dark:bg-[radial-gradient(ellipse_600px_420px_at_30%_50%,rgba(245,158,11,0.06),transparent_72%)]" />
 
-      <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14 relative z-10">
+      <div className="max-w-[1380px] w-full mx-auto px-6 sm:px-10 lg:px-14 relative z-10">
         <div className="flex flex-col lg:flex-row items-center justify-between gap-12 lg:gap-16">
-          {/* Left-Aligned Single Column Flow: Heading -> 4 Vertical Cards -> Button */}
-          <div className="w-full max-w-lg text-left">
-            {/* Main Heading: Space Grotesk (700) */}
-            <h2 className="font-heading text-4xl sm:text-5xl font-bold text-[#080808] tracking-tight leading-tight">
+          {/* Left-Aligned Single Column Flow */}
+          <div className="w-full max-w-xl text-left">
+            <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full border border-[#FDE68A] dark:border-[#FACC15]/30 bg-[#FFFBEB] dark:bg-[#FACC15]/10 text-[#B45309] dark:text-[#FACC15] font-nav text-xs font-semibold tracking-wider uppercase mb-5">
+              <span>FOR CAR OWNERS</span>
+            </div>
+            <h2 className="font-heading text-4xl sm:text-5xl lg:text-[3.5rem] font-bold text-[#111113] dark:text-white tracking-tight leading-[1.08]">
               Find your
               <br />
-              <span className="text-[#FF5915]">perfect spot.</span>
+              <span className="text-[#D97706] dark:text-[#FACC15]">perfect spot.</span>
             </h2>
 
-            {/* 4 Cards Stacked Vertically Under the Heading (Static, No Effects) */}
-            <div className="mt-8 flex flex-col gap-3.5">
-              {features.map((feat, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 sm:p-5 rounded-2xl bg-white border border-[#D0E7F9]/80 shadow-[0_2px_10px_rgba(8,8,8,0.02)] flex items-center space-x-4"
-                >
-                  <div className="w-12 h-12 flex-shrink-0 rounded-xl bg-[#F0F7FD] border border-[#BAE6FD]/70 flex items-center justify-center shadow-xs">
-                    <img
-                      src={feat.iconSrc}
-                      alt={feat.title}
-                      className="w-7 h-7 object-contain"
-                    />
-                  </div>
-                  {/* Section Headings: Manrope */}
-                  <h3 className="font-section font-bold text-lg text-[#080808]">{feat.title}</h3>
-                </div>
-              ))}
+            {/* 4 Interactive Spotlight Cards Stacked Vertically */}
+            <div className="mt-9 flex flex-col gap-3.5">
+              {features.map((feat, idx) => {
+                const Icon = feat.icon;
+                return (
+                  <SpotlightCard
+                    key={idx}
+                    className="group p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#121216] border border-[#E7E5E0] dark:border-white/[0.08] hover:border-[#F59E0B]/60 dark:hover:border-[#FACC15]/50 shadow-[0_4px_16px_rgba(17,17,19,0.04)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.35)] hover:shadow-[0_14px_30px_rgba(245,158,11,0.12)] dark:hover:shadow-[0_16px_34px_rgba(250,204,21,0.10)] hover:-translate-y-0.5 flex items-center space-x-4"
+                  >
+                    <div className="relative z-10 w-12 h-12 flex-shrink-0 rounded-xl bg-[#FFFBEB] dark:bg-[#FACC15]/10 border border-[#FDE68A] dark:border-[#FACC15]/25 group-hover:bg-[#FEF3C7] dark:group-hover:bg-[#FACC15]/15 group-hover:border-[#F59E0B]/60 dark:group-hover:border-[#FACC15]/50 group-hover:scale-105 flex items-center justify-center shadow-sm transition-all duration-300">
+                      <Icon className="w-6 h-6" />
+                    </div>
+                    <h3 className="relative z-10 font-section font-bold text-lg text-[#111113] dark:text-white group-hover:text-[#B45309] dark:group-hover:text-[#FACC15] transition-colors">
+                      {feat.title}
+                    </h3>
+                  </SpotlightCard>
+                );
+              })}
             </div>
 
-            {/* Primary CTA Button Placed Cleanly Lower After the 4 Cards */}
-            <div className="mt-14">
+            <div className="mt-11">
               <Link
                 to="/find-parking"
-                className="group inline-flex items-center space-x-3 px-8 py-3.5 rounded-full bg-[#080808] text-white font-btn font-semibold text-sm hover:bg-[#272A32] transition-all duration-300 shadow-md hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0"
+                className="btn-sweep group inline-flex items-center space-x-3 px-8 py-4 rounded-full bg-[#111113] dark:bg-[#FACC15] text-[#FACC15] dark:text-[#111113] font-btn font-semibold text-sm sm:text-base hover:bg-[#27272A] dark:hover:bg-[#FDE047] transition-all duration-300 shadow-md hover:shadow-[0_14px_32px_rgba(17,17,19,0.22)] dark:hover:shadow-[0_14px_32px_rgba(250,204,21,0.28)] hover:-translate-y-0.5 active:translate-y-0"
               >
                 <span>Search Nearby Parking</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1.5 transition-transform duration-300" />
+                <ArrowRight className="w-4 h-4 text-[#FACC15] dark:text-[#111113] group-hover:translate-x-1.5 transition-transform duration-300" />
               </Link>
             </div>
           </div>
 
           {/* Right Side: Interactive Floating Tilted Phone Video */}
-          <div className="w-full lg:w-[52%] flex justify-center lg:justify-end lg:pr-8">
+          <div className="w-full lg:w-[50%] flex justify-center lg:justify-end lg:pr-8">
             <div
               ref={phoneAreaRef}
               onPointerEnter={handlePhoneMove}
@@ -161,7 +189,7 @@ export default function ForCarOwnersSection() {
                 {/* Realistic Titanium Smartphone Chassis */}
                 <div
                   ref={phoneRef}
-                  className="relative w-[268px] sm:w-[296px] p-[3px] sm:p-[3.5px] rounded-[2.82rem] bg-gradient-to-br from-[#474C59] via-[#1E2028] to-[#0B0C10] shadow-[0_32px_68px_-12px_rgba(8,8,8,0.42),0_12px_28px_-8px_rgba(2,132,199,0.18),inset_0_1px_1px_rgba(255,255,255,0.42),inset_0_-1px_2px_rgba(0,0,0,0.85)] ring-1 ring-black/40 will-change-transform"
+                  className="relative w-[268px] sm:w-[296px] p-[3px] sm:p-[3.5px] rounded-[2.82rem] bg-gradient-to-br from-[#474C59] via-[#1E2028] to-[#0B0C10] shadow-[0_32px_68px_-12px_rgba(8,8,8,0.42),0_12px_28px_-8px_rgba(245,158,11,0.18),inset_0_1px_1px_rgba(255,255,255,0.42),inset_0_-1px_2px_rgba(0,0,0,0.85)] ring-1 ring-black/40 will-change-transform"
                 >
                   {/* Outer Metallic Edge Highlight & Antenna Bands */}
                   <div className="pointer-events-none absolute inset-[1px] rounded-[2.76rem] border border-white/[0.16]" />
@@ -186,11 +214,12 @@ export default function ForCarOwnersSection() {
                     {/* OLED Display Viewport (Cropped cleanly to inner screen 444x916) */}
                     <div className="relative w-full aspect-[444/916] rounded-[2.38rem] overflow-hidden bg-white shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]">
                       <video
+                        ref={phoneVideoRef}
                         src="/Parkora_Vertical_Phone.mp4"
-                        autoPlay
                         loop
                         muted
                         playsInline
+                        preload="metadata"
                         className="absolute max-w-none pointer-events-none"
                         style={{
                           width: '162.16%',

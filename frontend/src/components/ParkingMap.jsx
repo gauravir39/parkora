@@ -1,16 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Navigation, Layers, ExternalLink } from 'lucide-react';
+import { Navigation, ExternalLink, Moon, Map as MapIcon, Satellite } from 'lucide-react';
 import { RealMapPinIcon } from './RealIcons';
+import { useTheme } from '../context/ThemeContext';
 
-const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyD-default-map-key';
-
-// Official Google Maps Tile Layers
+// Google Maps Tile Layers for Leaflet
 const GOOGLE_MAP_MODES = {
   midnight: {
     id: 'midnight',
     label: 'Dark',
-    icon: '🌙',
+    icon: Moon,
     url: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
     subdomains: ['0', '1', '2', '3'],
     className: 'google-map-midnight'
@@ -18,7 +17,7 @@ const GOOGLE_MAP_MODES = {
   roadmap: {
     id: 'roadmap',
     label: 'Roadmap',
-    icon: '🗺️',
+    icon: MapIcon,
     url: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
     subdomains: ['0', '1', '2', '3'],
     className: 'google-map-normal'
@@ -26,32 +25,36 @@ const GOOGLE_MAP_MODES = {
   satellite: {
     id: 'satellite',
     label: 'Satellite',
-    icon: '🛰️',
+    icon: Satellite,
     url: 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
     subdomains: ['0', '1', '2', '3'],
     className: 'google-map-satellite'
   }
 };
 
-export default function ParkingMap({ spaces = [], selectedSpace, onSelectSpace }) {
+export default function ParkingMap({ spaces = [], selectedSpace, hoveredSpaceId = null, onSelectSpace }) {
+  const { isDark } = useTheme();
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const tileLayerRef = useRef(null);
   const markersRef = useRef([]);
-  const [activeMode, setActiveMode] = useState('roadmap');
+  const lastFlyIdRef = useRef(null);
+  const [activeMode, setActiveMode] = useState(() => (isDark ? 'midnight' : 'roadmap'));
 
-  // Load Google Maps JavaScript API asynchronously
   useEffect(() => {
-    if (typeof window !== 'undefined' && !window.google?.maps) {
-      const existing = document.querySelector('script[src*="maps.googleapis.com"]');
-      if (!existing) {
-        const script = document.createElement('script');
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_API_KEY}&libraries=places,geometry&callback=Function.prototype`;
-        script.async = true;
-        script.defer = true;
-        document.head.appendChild(script);
+    setActiveMode(isDark ? 'midnight' : 'roadmap');
+  }, [isDark]);
+
+  // Clean up map instance on unmount
+  useEffect(() => {
+    return () => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
       }
-    }
+      tileLayerRef.current = null;
+      markersRef.current = [];
+    };
   }, []);
 
   // Initialize Map
@@ -110,30 +113,32 @@ export default function ParkingMap({ spaces = [], selectedSpace, onSelectSpace }
         bounds.push([lat, lng]);
 
         const isSelected = selectedSpace?.id === space.id;
+        const isHovered = hoveredSpaceId === space.id;
+        const isHighlighted = isSelected || isHovered;
 
-        // Custom Google Maps Automotive badge marker
+        // Custom Obsidian & Gold badge marker with hover pulse sync
         const customIcon = L.divIcon({
           className: 'custom-map-pin',
           html: `
-            <div style="
-              background: ${isSelected ? '#080808' : '#FFFFFF'};
-              color: ${isSelected ? '#FFFFFF' : '#080808'};
-              border: 2px solid ${isSelected ? '#FF5915' : '#5550E9'};
+            <div class="${isHovered && !isSelected ? 'map-pin-pulse' : ''}" style="
+              background: ${isSelected ? '#111113' : isHovered ? '#F59E0B' : '#FFFFFF'};
+              color: ${isSelected ? '#FACC15' : '#111113'};
+              border: 2px solid ${isSelected ? '#FACC15' : isHovered ? '#111113' : '#F59E0B'};
               border-radius: 9999px;
               padding: 4px 10px;
-              font-family: 'Space Grotesk', sans-serif;
+              font-family: 'JetBrains Mono', monospace;
               font-size: 11px;
               font-weight: 700;
-              box-shadow: ${isSelected ? '0 0 16px rgba(255, 89, 21, 0.5), 0 4px 12px rgba(8,8,8,0.2)' : '0 4px 12px rgba(8,8,8,0.1)'};
+              box-shadow: ${isSelected ? '0 0 18px rgba(245, 158, 11, 0.55), 0 6px 14px rgba(17,17,19,0.22)' : '0 4px 12px rgba(17,17,19,0.12)'};
               white-space: nowrap;
               cursor: pointer;
-              transform: translate(-50%, -100%) ${isSelected ? 'scale(1.15)' : 'scale(1)'};
+              transform: translate(-50%, -100%) ${isSelected ? 'scale(1.16)' : isHovered ? 'scale(1.14)' : 'scale(1)'};
               transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
               display: flex;
               align-items: center;
               gap: 4px;
             ">
-              <span style="display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: ${isSelected ? '#FF5915' : '#5550E9'};"></span>
+              <span style="display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: ${isSelected ? '#FACC15' : isHovered ? '#111113' : '#F59E0B'};"></span>
               <span>₹${space.hourly_rate}/h</span>
             </div>
           `,
@@ -141,7 +146,10 @@ export default function ParkingMap({ spaces = [], selectedSpace, onSelectSpace }
           iconAnchor: [30, 32]
         });
 
-        const marker = L.marker([lat, lng], { icon: customIcon }).addTo(map);
+        const marker = L.marker([lat, lng], {
+          icon: customIcon,
+          zIndexOffset: isSelected ? 1000 : isHovered ? 800 : 0
+        }).addTo(map);
 
         marker.on('click', () => {
           if (onSelectSpace) onSelectSpace(space);
@@ -155,14 +163,15 @@ export default function ParkingMap({ spaces = [], selectedSpace, onSelectSpace }
       }
     }
 
-    if (selectedSpace) {
+    if (selectedSpace && lastFlyIdRef.current !== selectedSpace.id) {
       const lat = parseFloat(selectedSpace.latitude);
       const lng = parseFloat(selectedSpace.longitude);
       if (lat && lng) {
-        map.flyTo([lat, lng], 15, { duration: 1.2 });
+        lastFlyIdRef.current = selectedSpace.id;
+        map.flyTo([lat, lng], 15, { duration: 1.0 });
       }
     }
-  }, [spaces, selectedSpace, onSelectSpace]);
+  }, [spaces, selectedSpace, hoveredSpaceId, onSelectSpace]);
 
   // Handle external Google Maps directions link
   const openGoogleMapsDirections = () => {
@@ -174,37 +183,41 @@ export default function ParkingMap({ spaces = [], selectedSpace, onSelectSpace }
   };
 
   return (
-    <div className={`relative w-full h-full min-h-[400px] rounded-2xl overflow-hidden border border-amber-300 shadow-xl bg-amber-50 group ${GOOGLE_MAP_MODES[activeMode]?.className}`}>
+    <div className={`relative w-full h-full min-h-[400px] rounded-2xl overflow-hidden border border-[#E7E5E0] dark:border-white/[0.10] shadow-xl bg-[#F3EFE6] dark:bg-[#121216] group ${GOOGLE_MAP_MODES[activeMode]?.className}`}>
       {/* Map Canvas */}
       <div ref={mapContainerRef} className="w-full h-full min-h-[400px]" />
 
       {/* Top Floating Controls Strip */}
       <div className="absolute top-3 left-3 right-3 z-[1000] flex items-center justify-between pointer-events-none">
-        {/* Google Maps Brand Badge */}
-        <div className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white/95 backdrop-blur-md border border-amber-300 shadow-lg pointer-events-auto">
+        {/* Map Brand Badge */}
+        <div className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-[#121216]/95 backdrop-blur-md border border-[#E7E5E0] dark:border-white/15 shadow-md pointer-events-auto">
           <RealMapPinIcon className="w-4 h-4" />
-          <span className="font-heading text-xs font-bold text-black tracking-wide">
-            Google Maps
+          <span className="font-heading text-xs font-bold text-[#111113] dark:text-white tracking-wide">
+            Parkora Map
           </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse ml-1" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] dark:bg-[#FACC15] animate-pulse ml-1" />
         </div>
 
         {/* Layer Mode Switcher */}
-        <div className="flex items-center p-1 rounded-xl bg-white/95 backdrop-blur-md border border-amber-300 shadow-lg space-x-1 pointer-events-auto">
-          {Object.values(GOOGLE_MAP_MODES).map((mode) => (
-            <button
-              key={mode.id}
-              onClick={() => setActiveMode(mode.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-heading font-medium transition-all ${activeMode === mode.id
-                ? 'bg-black text-white shadow-sm font-bold'
-                : 'text-stone-700 hover:text-black hover:bg-amber-100'
-                }`}
-              title={`Switch to Google Maps ${mode.label}`}
-            >
-              <span className="mr-1">{mode.icon}</span>
-              <span>{mode.label}</span>
-            </button>
-          ))}
+        <div className="flex items-center p-1 rounded-full bg-white/95 dark:bg-[#121216]/95 backdrop-blur-md border border-[#E7E5E0] dark:border-white/15 shadow-md space-x-1 pointer-events-auto">
+          {Object.values(GOOGLE_MAP_MODES).map((mode) => {
+            const ModeIcon = mode.icon;
+            return (
+              <button
+                type="button"
+                key={mode.id}
+                onClick={() => setActiveMode(mode.id)}
+                className={`px-3 py-1 rounded-full text-[11px] font-btn font-medium transition-all inline-flex items-center gap-1 ${activeMode === mode.id
+                  ? 'bg-[#111113] dark:bg-[#FACC15] text-[#FACC15] dark:text-[#111113] shadow-sm font-semibold'
+                  : 'text-[#57534E] dark:text-zinc-300 hover:text-[#111113] dark:hover:text-white hover:bg-[#FFFBEB] dark:hover:bg-white/10'
+                  }`}
+                title={`Switch to ${mode.label} view`}
+              >
+                <ModeIcon className="w-3 h-3" />
+                <span>{mode.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -212,13 +225,14 @@ export default function ParkingMap({ spaces = [], selectedSpace, onSelectSpace }
       {selectedSpace && (
         <div className="absolute bottom-3 left-3 z-[1000] pointer-events-auto">
           <button
+            type="button"
             onClick={openGoogleMapsDirections}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-[#38bdf8] hover:bg-white text-midnight font-heading font-bold text-xs shadow-lg transition-all hover:scale-105"
+            className="btn-sweep flex items-center space-x-1.5 px-3.5 py-2 rounded-full bg-[#111113] hover:bg-[#27272A] text-[#FACC15] font-btn font-semibold text-xs shadow-lg transition-all hover:scale-[1.03]"
             title="Navigate in Google Maps app / web"
           >
-            <Navigation className="w-3.5 h-3.5" />
+            <Navigation className="w-3.5 h-3.5 text-[#FACC15]" />
             <span>Open in Google Maps</span>
-            <ExternalLink className="w-3 h-3 ml-0.5 opacity-70" />
+            <ExternalLink className="w-3 h-3 ml-0.5 opacity-80" />
           </button>
         </div>
       )}
